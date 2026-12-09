@@ -9,6 +9,7 @@ class GlassPill extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double borderRadius;
   final Color? tintColor;
+  final Border? border;
   final VoidCallback? onTap;
 
   const GlassPill({
@@ -17,31 +18,34 @@ class GlassPill extends StatelessWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     this.borderRadius = 999,
     this.tintColor,
+    this.border,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bg = tintColor ?? Colors.white.withValues(alpha: 0.78);
+    final bg = tintColor ?? Colors.white.withValues(alpha: 0.92);
 
     Widget content = ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.55),
-              width: 1.2,
-            ),
+            border:
+                border ??
+                Border.all(
+                  color: AppColors.peatBrown.withValues(alpha: 0.14),
+                  width: 1.2,
+                ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.peatBrown.withValues(alpha: 0.12),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+                color: AppColors.peatBrown.withValues(alpha: 0.10),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
@@ -60,42 +64,50 @@ class GlassPill extends StatelessWidget {
 class FloatingNavPill extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onChanged;
-  final int savedCount;
+  final int plannerCount;
 
   const FloatingNavPill({
     super.key,
     required this.currentIndex,
     required this.onChanged,
-    this.savedCount = 0,
+    this.plannerCount = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     return GlassPill(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      tintColor: AppColors.peatBrown.withValues(alpha: 0.88),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      tintColor: const Color(0xFF1F1814).withValues(alpha: 0.95),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           _NavItem(
-            icon: Icons.map_rounded,
-            label: 'Map',
+            icon: Icons.explore_rounded,
+            label: 'Home',
             isSelected: currentIndex == 0,
             onTap: () => onChanged(0),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 2),
           _NavItem(
             icon: Icons.format_list_bulleted_rounded,
             label: 'Races',
             isSelected: currentIndex == 1,
             onTap: () => onChanged(1),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 2),
           _NavItem(
-            icon: Icons.offline_pin_rounded,
-            label: savedCount > 0 ? 'Packs ($savedCount)' : 'Packs',
+            icon: Icons.map_rounded,
+            label: 'Map',
             isSelected: currentIndex == 2,
             onTap: () => onChanged(2),
+          ),
+          const SizedBox(width: 2),
+          _NavItem(
+            icon: Icons.calendar_month_rounded,
+            label: plannerCount > 0 ? 'Plan ($plannerCount)' : 'Plan',
+            isSelected: currentIndex == 3,
+            onTap: () => onChanged(3),
           ),
         ],
       ),
@@ -122,7 +134,7 @@ class _NavItem extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.aubergine : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
@@ -132,20 +144,20 @@ class _NavItem extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 18,
+              size: 17,
               color: isSelected
                   ? Colors.white
-                  : Colors.white.withValues(alpha: 0.75),
+                  : Colors.white.withValues(alpha: 0.72),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
                 color: isSelected
                     ? Colors.white
-                    : Colors.white.withValues(alpha: 0.75),
+                    : Colors.white.withValues(alpha: 0.72),
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                fontSize: 13,
+                fontSize: 12.5,
               ),
             ),
           ],
