@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://android.com">
+﻿<manifest xmlns:android="http://android.com">
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
