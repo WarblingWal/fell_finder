@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/race.dart';
 import '../services/database_helper.dart';
@@ -40,6 +41,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final nextState = !race.isSavedOffline;
     await DatabaseHelper.instance.toggleOfflineSave(race.id, nextState);
     await _loadRaces();
+  }
+
+  Future<void> _openStartNavigation(Race race) async {
+    final uri = Uri.parse(
+      'https://google.com{race.latitude},${race.longitude}',
+    );
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _openEntryLink(Race race) async {
+    final uri = Uri.parse(race.entryUrl);
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   List<Race> get _filteredRaces {
@@ -157,7 +170,59 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.peatBrown,
+                              side: BorderSide(
+                                color: AppColors.peatBrown.withValues(
+                                  alpha: 0.35,
+                                ),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: () => _openStartNavigation(currentRace),
+                            icon: const Icon(
+                              Icons.directions_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Navigate',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.peatBrown,
+                              side: BorderSide(
+                                color: AppColors.peatBrown.withValues(
+                                  alpha: 0.35,
+                                ),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: () => _openEntryLink(currentRace),
+                            icon: const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Race Entry',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -306,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildMap(List races) {
+  Widget _buildMap(List<Race> races) {
     return FlutterMap(
       options: const MapOptions(
         initialCenter: LatLng(54.95, -2.25), // North Pennines / Lakes / NE
@@ -314,9 +379,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       children: [
         TileLayer(
-          urlTemplate: 'opentopomap.org{z}/{x}/{y}.png',
+          urlTemplate: 'https://opentopomap.org{z}/{x}/{y}.png',
           userAgentPackageName: 'uk.co.fellfinder.app',
         ),
+
         MarkerLayer(
           markers: races.map((race) {
             return Marker(
