@@ -12,6 +12,7 @@ pluginManagement {
 
     repositories {
         google()
+        maven { url = uri("https://googleapis.com") }
         mavenCentral()
         gradlePluginPortal()
     }
