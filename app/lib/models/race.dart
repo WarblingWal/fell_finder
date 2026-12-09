@@ -73,6 +73,14 @@ class Race {
   final bool isSavedOffline;
   final bool isTargetRace;
 
+  // v3 Schema Fields
+  final String entryMethod;
+  final String? entriesOpenDate;
+  final String? organisingClub;
+  final String? maleRecord;
+  final String? femaleRecord;
+  final String? routeMapUrl;
+
   const Race({
     required this.id,
     required this.name,
@@ -89,6 +97,12 @@ class Race {
     this.championship,
     this.isSavedOffline = false,
     this.isTargetRace = false,
+    this.entryMethod = 'Entry on the Day',
+    this.entriesOpenDate,
+    this.organisingClub,
+    this.maleRecord,
+    this.femaleRecord,
+    this.routeMapUrl,
   });
 
   /// Returns the FRA category pin colour
@@ -116,11 +130,18 @@ class Race {
       'championship': championship,
       'isSavedOffline': isSavedOffline ? 1 : 0,
       'isTargetRace': isTargetRace ? 1 : 0,
+      'entryMethod': entryMethod,
+      'entriesOpenDate': entriesOpenDate,
+      'organisingClub': organisingClub,
+      'maleRecord': maleRecord,
+      'femaleRecord': femaleRecord,
+      'routeMapUrl': routeMapUrl,
     };
   }
 
   /// Create a Race from a SQLite row Map
   factory Race.fromMap(Map<String, dynamic> map) {
+    final eod = (map['entryOnDay'] as int? ?? 0) == 1;
     return Race(
       id: map['id'] as String,
       name: map['name'] as String,
@@ -132,15 +153,32 @@ class Race {
       osGridRef: map['osGridRef'] as String,
       latitude: (map['latitude'] as num).toDouble(),
       longitude: (map['longitude'] as num).toDouble(),
-      entryOnDay: (map['entryOnDay'] as int) == 1,
+      entryOnDay: eod,
       entryUrl: map['entryUrl'] as String,
       championship: map['championship'] as String?,
       isSavedOffline: (map['isSavedOffline'] as int? ?? 0) == 1,
       isTargetRace: (map['isTargetRace'] as int? ?? 0) == 1,
+      entryMethod:
+          map['entryMethod'] as String? ??
+          (eod ? 'Entry on the Day' : 'Pre-entry'),
+      entriesOpenDate: map['entriesOpenDate'] as String?,
+      organisingClub: map['organisingClub'] as String?,
+      maleRecord: map['maleRecord'] as String?,
+      femaleRecord: map['femaleRecord'] as String?,
+      routeMapUrl: map['routeMapUrl'] as String?,
     );
   }
 
-  Race copyWith({bool? isSavedOffline, bool? isTargetRace}) {
+  Race copyWith({
+    bool? isSavedOffline,
+    bool? isTargetRace,
+    String? entryMethod,
+    String? entriesOpenDate,
+    String? organisingClub,
+    String? maleRecord,
+    String? femaleRecord,
+    String? routeMapUrl,
+  }) {
     return Race(
       id: id,
       name: name,
@@ -157,6 +195,12 @@ class Race {
       championship: championship,
       isSavedOffline: isSavedOffline ?? this.isSavedOffline,
       isTargetRace: isTargetRace ?? this.isTargetRace,
+      entryMethod: entryMethod ?? this.entryMethod,
+      entriesOpenDate: entriesOpenDate ?? this.entriesOpenDate,
+      organisingClub: organisingClub ?? this.organisingClub,
+      maleRecord: maleRecord ?? this.maleRecord,
+      femaleRecord: femaleRecord ?? this.femaleRecord,
+      routeMapUrl: routeMapUrl ?? this.routeMapUrl,
     );
   }
 
@@ -176,6 +220,10 @@ class Race {
         longitude: -2.0742,
         entryOnDay: false,
         entryUrl: 'https://sientries.co.uk',
+        entryMethod: 'Pre-entry (SiEntries)',
+        entriesOpenDate: '2026-08-01',
+        organisingClub: 'Cold Brew Events',
+        routeMapUrl: 'https://fellrunner.org.uk',
       ),
       Race(
         id: 'simonside-cairns-2027',
@@ -192,6 +240,9 @@ class Race {
         entryUrl: 'https://fellrunner.org.uk',
         championship: 'North East Champs',
         isTargetRace: true,
+        entryMethod: 'Entry on the Day',
+        organisingClub: 'Northumberland Fell Runners',
+        routeMapUrl: 'https://fellrunner.org.uk',
       ),
       Race(
         id: 'windy-gyle-fell-race',
@@ -207,6 +258,9 @@ class Race {
         entryOnDay: true,
         entryUrl: 'https://fellrunner.org.uk',
         championship: 'North East Champs',
+        entryMethod: 'Entry on the Day',
+        organisingClub: 'Northumberland Fell Runners',
+        routeMapUrl: 'https://fellrunner.org.uk',
       ),
       Race(
         id: 'high-cup-nick-2027',
@@ -223,6 +277,12 @@ class Race {
         entryUrl: 'https://sientries.co.uk',
         championship: 'North East Champs',
         isTargetRace: true,
+        entryMethod: 'Pre-entry (SiEntries)',
+        entriesOpenDate: '2026-12-01',
+        organisingClub: 'Morgan Donnelly / Eden Runners',
+        maleRecord: '56:41 (Morgan Donnelly, 2012)',
+        femaleRecord: '1:05:32 (Scout Adkin, 2022)',
+        routeMapUrl: 'https://fellrunner.org.uk',
       ),
       Race(
         id: 'gisborough-moors-2027',
@@ -238,6 +298,11 @@ class Race {
         entryOnDay: true,
         entryUrl: 'https://eskvalleyfellclub.org',
         championship: 'Esk Valley Series',
+        entryMethod: 'Pre-entry & EOD',
+        organisingClub: 'Esk Valley Fell Club',
+        maleRecord: '1:24:18 (Jethro Lennox, 2011)',
+        femaleRecord: '1:39:04 (Katie Walshaw, 2015)',
+        routeMapUrl: 'https://eskvalleyfellclub.org',
       ),
       Race(
         id: 'commondale-clart-2027',
@@ -253,6 +318,9 @@ class Race {
         entryOnDay: true,
         entryUrl: 'https://eskvalleyfellclub.org',
         championship: 'Esk Valley Series',
+        entryMethod: 'Entry on the Day',
+        organisingClub: 'Esk Valley Fell Club',
+        routeMapUrl: 'https://eskvalleyfellclub.org',
       ),
       Race(
         id: 'wasdale-head-show',
@@ -268,6 +336,12 @@ class Race {
         entryOnDay: false,
         entryUrl: 'https://sientries.co.uk',
         championship: 'Lakeland Classics',
+        entryMethod: 'Pre-entry (SiEntries)',
+        entriesOpenDate: '2027-04-01',
+        organisingClub: 'Cumberland Fell Runners',
+        maleRecord: '3:25:21 (Billy Bland, 1982)',
+        femaleRecord: '4:12:48 (Janet McIver, 2008)',
+        routeMapUrl: 'https://fellrunner.org.uk',
       ),
     ];
   }
