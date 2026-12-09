@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -42,6 +42,12 @@ class DatabaseHelper {
         latitude REAL NOT NULL,
         longitude REAL NOT NULL,
         entryOnDay INTEGER NOT NULL,
+        entryMethod TEXT NOT NULL DEFAULT 'Pre-Entry Online',
+        entriesOpenDate TEXT,
+        organisingClub TEXT NOT NULL DEFAULT 'FRA Affiliated Club',
+        maleRecord TEXT,
+        femaleRecord TEXT,
+        routeMapUrl TEXT,
         entryUrl TEXT NOT NULL,
         championship TEXT,
         isSavedOffline INTEGER NOT NULL DEFAULT 0,
@@ -60,7 +66,19 @@ class DatabaseHelper {
       await db.execute(
         'ALTER TABLE races ADD COLUMN isTargetRace INTEGER NOT NULL DEFAULT 0',
       );
-      // Refresh starter fixtures so championship badges appear immediately
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        "ALTER TABLE races ADD COLUMN entryMethod TEXT NOT NULL DEFAULT 'Pre-Entry Online'",
+      );
+      await db.execute('ALTER TABLE races ADD COLUMN entriesOpenDate TEXT');
+      await db.execute(
+        "ALTER TABLE races ADD COLUMN organisingClub TEXT NOT NULL DEFAULT 'FRA Affiliated Club'",
+      );
+      await db.execute('ALTER TABLE races ADD COLUMN maleRecord TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN femaleRecord TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN routeMapUrl TEXT');
+
       for (final race in Race.sampleRaces()) {
         await db.insert(
           'races',
@@ -71,9 +89,14 @@ class DatabaseHelper {
     }
   }
 
-  /// Syncs live races from Firebase Firestore while preserving local Offline Packs & Season Planner stars
+  /// Syncs live races from Firebase Firestore while respecting deleted races & local saves
   Future<void> syncFromFirestore() async {
     try {
+      final deletedSnap = await FirebaseFirestore.instance
+          .collection('deleted_races')
+          .get();
+      final deletedIds = deletedSnap.docs.map((d) => d.id).toSet();
+
       final snapshot = await FirebaseFirestore.instance
           .collection('races')
           .get();
@@ -91,7 +114,12 @@ class DatabaseHelper {
           .toSet();
 
       final batch = db.batch();
+      for (final id in deletedIds) {
+        batch.delete('races', where: 'id = ?', whereArgs: [id]);
+      }
+
       for (final doc in snapshot.docs) {
+        if (deletedIds.contains(doc.id)) continue;
         final data = doc.data();
         final race = Race(
           id: doc.id,
@@ -105,6 +133,18 @@ class DatabaseHelper {
           latitude: ((data['latitude'] ?? 0) as num).toDouble(),
           longitude: ((data['longitude'] ?? 0) as num).toDouble(),
           entryOnDay: (data['entryOnDay'] ?? false) as bool,
+          entryMethod:
+              (data['entryMethod'] ??
+                      ((data['entryOnDay'] ?? false)
+                          ? 'Entry on the Day'
+                          : 'Pre-Entry Online'))
+                  as String,
+          entriesOpenDate: data['entriesOpenDate'] as String?,
+          organisingClub:
+              (data['organisingClub'] ?? 'FRA Affiliated Club') as String,
+          maleRecord: data['maleRecord'] as String?,
+          femaleRecord: data['femaleRecord'] as String?,
+          routeMapUrl: data['routeMapUrl'] as String?,
           entryUrl: (data['entryUrl'] ?? '') as String,
           championship: data['championship'] as String?,
           isSavedOffline: savedIds.contains(doc.id),
@@ -129,7 +169,22 @@ class DatabaseHelper {
     return maps.map((map) => Race.fromMap(map)).toList();
   }
 
-  /// Toggle whether a race is saved in the runner's Offline Pack
+  /// Admin delete: removes race from local SQLite & Firestore and adds to blocklist
+  Future<void> deleteRace(String raceId) async {
+    final db = await instance.database;
+    await db.delete('races', where: 'id = ?', whereArgs: [raceId]);
+
+    try {
+      await FirebaseFirestore.instance.collection('races').doc(raceId).delete();
+      await FirebaseFirestore.instance
+          .collection('deleted_races')
+          .doc(raceId)
+          .set({'deletedAt': DateTime.now().toUtc().toIso8601String()});
+    } catch (_) {
+      // If offline, local delete already succeeded
+    }
+  }
+
   Future<void> toggleOfflineSave(String raceId, bool isSaved) async {
     final db = await instance.database;
     await db.update(
@@ -140,7 +195,6 @@ class DatabaseHelper {
     );
   }
 
-  /// Toggle whether a race is added to the runner's Season Planner
   Future<void> toggleTargetRace(String raceId, bool isTarget) async {
     final db = await instance.database;
     await db.update(
