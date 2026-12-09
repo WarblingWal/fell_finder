@@ -1,0 +1,4 @@
+requests>=2.32.3
+beautifulsoup4>=4.12.3
+bng-latlon>=1.1
+firebase-admin>=6.6.0

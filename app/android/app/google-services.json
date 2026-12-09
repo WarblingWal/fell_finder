@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "291967059605",
+    "project_id": "fell-finder-uk",
+    "storage_bucket": "fell-finder-uk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:291967059605:android:f6b9cd53b52bb1e43c7d9c",
+        "android_client_info": {
+          "package_name": "uk.co.fellfinder.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFZKc7YXbwHA90R0g7fGgOZe9xLUdcAyA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
