@@ -21,7 +21,7 @@ class OrganiserPortalScreen extends StatefulWidget {
 
 class _OrganiserPortalScreenState extends State<OrganiserPortalScreen> {
   // Replace with your admin notification email address
-  static const String adminNotifyEmail = 'admin@fellfinder.co.uk';
+  static const String adminNotifyEmail = 'throwshubpro@gmail.com';
 
   User? _user = FirebaseAuth.instance.currentUser;
   Map<String, dynamic>? _profile;
