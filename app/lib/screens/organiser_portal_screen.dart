@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -207,6 +208,34 @@ class _OrganiserPortalScreenState extends State<OrganiserPortalScreen> {
     return url;
   }
 
+  Future<List<double>?> _lookupUkPostcode(String rawPostcode) async {
+    final cleaned = rawPostcode.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    final postcodeRegex = RegExp(r'^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$');
+    if (!postcodeRegex.hasMatch(cleaned)) return null;
+
+    final client = HttpClient();
+    try {
+      final uri = Uri.https('api.postcodes.io', '/postcodes/$cleaned');
+      final request = await client.getUrl(uri);
+      final response = await request.close();
+      if (response.statusCode != 200) return null;
+
+      final body = await response.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body) as Map<String, dynamic>;
+      final result = decoded['result'] as Map<String, dynamic>?;
+      if (result == null) return null;
+
+      final lat = (result['latitude'] as num?)?.toDouble();
+      final lon = (result['longitude'] as num?)?.toDouble();
+      if (lat == null || lon == null) return null;
+      return [lat, lon];
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> _saveRace() async {
     final name = _raceNameCtrl.text.trim();
     final gridRef = _gridRefCtrl.text.trim().toUpperCase();
@@ -214,17 +243,23 @@ class _OrganiserPortalScreenState extends State<OrganiserPortalScreen> {
     final climb = int.tryParse(_climbCtrl.text.trim());
 
     if (name.isEmpty || dist == null || climb == null || gridRef.isEmpty) {
-      _showMsg('Fill in Race Name, Distance, Climb, and OS Grid Ref.');
-      return;
-    }
-
-    final coords = OsGridConverter.gridRefToLatLon(gridRef);
-    if (coords == null) {
-      _showMsg('Invalid UK OS Grid Ref (example: NY 187 087).');
+      _showMsg(
+        'Fill in Race Name, Distance, Climb, and OS Grid Ref or Postcode.',
+      );
       return;
     }
 
     setState(() => _savingRace = true);
+    var coords = OsGridConverter.gridRefToLatLon(gridRef);
+    coords ??= await _lookupUkPostcode(gridRef);
+
+    if (coords == null) {
+      if (mounted) setState(() => _savingRace = false);
+      _showMsg(
+        'Invalid OS Grid Ref (e.g. NY 187 087) or UK Postcode (e.g. NE65 7NW).',
+      );
+      return;
+    }
     try {
       final isEdit = widget.raceToEdit != null;
       final raceId = isEdit
