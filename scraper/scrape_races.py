@@ -9,7 +9,7 @@ import firebase_admin
 import requests
 from bs4 import BeautifulSoup
 from firebase_admin import credentials, firestore
-from os_grid_converter import grid_ref_to_latlon
+from os_grid_converter import grid_ref_to_lat_lon as grid_ref_to_latlon
 
 # 1. Initialize Firebase Admin SDK (supports local serviceAccountKey.json & GitHub Actions secret)
 KEY_PATH = os.path.join(os.path.dirname(__file__), 'serviceAccountKey.json')
