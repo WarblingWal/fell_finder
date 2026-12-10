@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -54,10 +54,6 @@ class DatabaseHelper {
         isTargetRace INTEGER NOT NULL DEFAULT 0
       )
     ''');
-
-    for (final race in Race.sampleRaces()) {
-      await db.insert('races', race.toMap());
-    }
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -78,13 +74,19 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE races ADD COLUMN maleRecord TEXT');
       await db.execute('ALTER TABLE races ADD COLUMN femaleRecord TEXT');
       await db.execute('ALTER TABLE races ADD COLUMN routeMapUrl TEXT');
-
-      for (final race in Race.sampleRaces()) {
-        await db.insert(
-          'races',
-          race.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+    }
+    if (oldVersion < 4) {
+      const legacySampleIds = [
+        'cheviot-goat-ultra-2027',
+        'simonside-cairns-2027',
+        'windy-gyle-fell-race',
+        'high-cup-nick-2027',
+        'gisborough-moors-2027',
+        'commondale-clart-2027',
+        'wasdale-head-show',
+      ];
+      for (final id in legacySampleIds) {
+        await db.delete('races', where: 'id = ?', whereArgs: [id]);
       }
     }
   }

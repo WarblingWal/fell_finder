@@ -1451,7 +1451,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://{s}{z}/{x}/{y}{r}.png',
+              urlTemplate: 'https://{s}about:sanitized{z}/{x}/{y}{r}.png',
               subdomains: const ['a', 'b', 'c', 'd'],
               userAgentPackageName: 'uk.co.fellfinder.app',
             ),
