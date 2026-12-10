@@ -350,6 +350,7 @@ def scrape_fra_races(deleted_ids: Set[str]):
     base = 'https://fellrunner.org.uk'
     endpoints = [
         (base + '/races/england/2027', None),
+        (base + '/races/england/lake-district', None),
         (base + '/races/england/northumberland-durham', 'North East Champs'),
         (base + '/championships/english-championships', 'FRA English'),
         (base + '/championships/british-championships', 'FRA British'),
@@ -413,7 +414,11 @@ def scrape_fra_races(deleted_ids: Set[str]):
                 cat_match = re.search(r'\b([ABC][SML]|CS|CM|CL|O|Relay)\b', row_text)
                 fra_cat = cat_match.group(1) if cat_match else 'BM'
 
-                county = 'Cumbria' if champ_tag in ('FRA English', 'FRA British') else 'UK'
+                county = (
+                    'Cumbria'
+                    if (champ_tag in ('FRA English', 'FRA British') or url.endswith('/lake-district'))
+                    else 'UK'
+                )
                 coords = (54.4609, -3.0886)
                 row_lower = row_text.lower()
                 for reg_key, (reg_county, reg_coords) in region_defaults.items():

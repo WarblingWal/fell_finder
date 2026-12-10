@@ -1987,8 +1987,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://{s}about:sanitized{z}/{x}/{y}{r}.png',
-              subdomains: const ['a', 'b', 'c', 'd'],
+              urlTemplate:
+                  'https://tile.openstreetmap'
+                  '.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'uk.co.fellfinder.app',
             ),
             MarkerLayer(
