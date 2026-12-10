@@ -302,7 +302,10 @@ class _OrganiserPortalScreenState extends State<OrganiserPortalScreen> {
         'winnersSummary': _winnersCtrl.text.trim().isEmpty
             ? null
             : _winnersCtrl.text.trim(),
-        'createdBy': isEdit ? widget.raceToEdit!.createdBy : _user?.uid,
+        'createdBy': (isEdit && widget.raceToEdit!.createdBy != null)
+            ? widget.raceToEdit!.createdBy
+            : _user?.uid,
+        'editedByOrganiser': true,
       }, SetOptions(merge: true));
 
       if (mounted) {
@@ -655,10 +658,58 @@ class _OrganiserPortalScreenState extends State<OrganiserPortalScreen> {
                             backgroundColor: AppColors.brackenGreen,
                           ),
                           onPressed: () async {
+                            List<String> prefixes = [];
+                            if (!isAd) {
+                              final prefixCtrl = TextEditingController();
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  backgroundColor: AppColors.limestoneBg,
+                                  title: Text(
+                                    'Approve ${d['name']}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.peatBrown,
+                                    ),
+                                  ),
+                                  content: TextField(
+                                    controller: prefixCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Club Race Code(s) (optional, e.g. evfc)',
+                                      hintText: 'evfc, ne27',
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(ctx, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.brackenGreen,
+                                      ),
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('Confirm'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed != true) return;
+                              prefixes = prefixCtrl.text
+                                  .split(',')
+                                  .map((e) => e.trim().toLowerCase())
+                                  .where((e) => e.isNotEmpty)
+                                  .toList();
+                            }
+
                             await doc.reference.update({
                               'role': isAd
                                   ? 'approved_advertiser'
                                   : 'approved_organiser',
+                              if (prefixes.isNotEmpty)
+                                'managedPrefixes': prefixes,
                             });
                             _showMsg('Approved ${d['name']}!');
                           },

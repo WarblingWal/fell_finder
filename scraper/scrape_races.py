@@ -51,10 +51,16 @@ def make_race_id(prefix: str, title: str, date_str: str) -> str:
 
 
 def upsert_live_race(race_data: dict, deleted_ids: Set[str]):
-    """Skips deleted IDs, converts OS Grid Ref to Lat/Lng if needed, and upserts into Firestore 'races'."""
+    """Skips deleted IDs and organiser-edited races, converts OS Grid Ref if needed, and upserts into Firestore."""
     race_id = race_data['id']
     if race_id in deleted_ids:
         print(f"Skipping {race_data['name']} ({race_id}): in deleted_races blocklist")
+        return
+
+    doc_ref = db.collection('races').document(race_id)
+    existing_doc = doc_ref.get()
+    if existing_doc.exists and existing_doc.to_dict().get('editedByOrganiser') is True:
+        print(f"Skipping {race_data['name']} ({race_id}): locked by organiser edits")
         return
 
     if 'latitude' not in race_data or 'longitude' not in race_data:
@@ -64,8 +70,9 @@ def upsert_live_race(race_data: dict, deleted_ids: Set[str]):
             return
         race_data['latitude'], race_data['longitude'] = coords
 
-    db.collection('races').document(race_id).set(race_data, merge=True)
+    doc_ref.set(race_data, merge=True)
     print(f"Synced live race: {race_data['name']} ({race_data.get('osGridRef') or 'coords'})")
+
 
 
 def scrape_ne_championships(deleted_ids: Set[str]):
@@ -351,11 +358,15 @@ def scrape_fra_races(deleted_ids: Set[str]):
         'northumberland': ('Northumberland', (55.31, -2.05)),
         'durham': ('County Durham', (54.72, -2.08)),
         'north york moors': ('North Yorkshire', (54.45, -1.05)),
-        'york. dales': ('North Yorkshire', (54.18, -2.15)),
+        'york. dales': ('Yorkshire Dales', (54.18, -2.15)),
+        'yorkshire dales': ('Yorkshire Dales', (54.18, -2.15)),
         'lake district': ('Cumbria', (54.46, -3.09)),
-        'north pennines': ('Cumbria', (54.68, -2.42)),
-        'peak district': ('Derbyshire', (53.35, -1.80)),
-        'south/west pennines': ('West Yorkshire', (53.75, -2.05)),
+        'cumbria': ('Cumbria', (54.46, -3.09)),
+        'north pennines': ('North Pennines', (54.68, -2.42)),
+        'peak district': ('Peak District', (53.35, -1.80)),
+        'south/west pennines': ('South & West Pennines', (53.75, -2.05)),
+        'shropshire': ('Shropshire', (52.55, -2.82)),
+        'cheviot': ('Northumberland', (55.47, -2.07)),
     }
     total_count = 0
 

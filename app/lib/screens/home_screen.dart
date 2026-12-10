@@ -24,11 +24,24 @@ class _HomeScreenState extends State<HomeScreen> {
   List<SponsorAd> _sponsorAds = SponsorAd.defaultPartners;
   String _selectedFilter = 'All';
   String _selectedCounty = 'All Areas';
+  String _searchQuery = '';
   bool _showResultsOnly = false;
   int _adIndex = 0;
+  String _userRole = '';
+  List<String> _managedPrefixes = [];
   int _navIndex = 0; // 0 = Home, 1 = Races, 2 = Map, 3 = Planner & Packs
   int _plannerSubTab = 0; // 0 = Target Calendar, 1 = Offline Packs
   bool _isLoading = true;
+
+  bool _canEditRace(Race race) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+    if (_userRole == 'admin') return true;
+    if (_userRole != 'approved_organiser') return false;
+    if (race.createdBy == user.uid) return true;
+    final prefix = race.id.split('-').first.toLowerCase();
+    return _managedPrefixes.contains(prefix);
+  }
 
   @override
   void initState() {
@@ -76,6 +89,30 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (_) {
       // Offline fallback to defaultPartners
+    }
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser != null) {
+      try {
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUser.uid)
+            .get();
+        final uData = userDoc.data();
+        if (uData != null && mounted) {
+          setState(() {
+            _userRole = (uData['role'] ?? '') as String;
+            _managedPrefixes = List<String>.from(
+              uData['managedPrefixes'] ?? const [],
+            );
+          });
+        }
+      } catch (_) {}
+    } else if (mounted) {
+      setState(() {
+        _userRole = '';
+        _managedPrefixes = [];
+      });
     }
   }
 
@@ -162,13 +199,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Race? get _nextUpcomingRace {
+    final todayStart = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
+    final upcoming =
+        _allRaces.where((r) => !r.date.isBefore(todayStart)).toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+    return upcoming.isNotEmpty ? upcoming.first : null;
+  }
+
   List<Race> get _filteredRaces {
     final todayStart = DateTime(
       DateTime.now().year,
       DateTime.now().month,
       DateTime.now().day,
     );
-    return _allRaces.where((race) {
+    final q = _searchQuery.trim().toLowerCase();
+
+    final list = _allRaces.where((race) {
       final isPast = race.date.isBefore(todayStart);
       if (_showResultsOnly &&
           !isPast &&
@@ -181,12 +232,33 @@ class _HomeScreenState extends State<HomeScreen> {
       if (_selectedCounty != 'All Areas' && race.county != _selectedCounty) {
         return false;
       }
-      if (_selectedFilter == 'Cat A') return race.fraCategory.startsWith('A');
-      if (_selectedFilter == 'Cat B') return race.fraCategory.startsWith('B');
-      if (_selectedFilter == 'EOD') return race.entryOnDay;
-      if (_selectedFilter == 'Champs') return race.championship != null;
+      if (_selectedFilter == 'Cat A' && !race.fraCategory.startsWith('A')) {
+        return false;
+      }
+      if (_selectedFilter == 'Cat B' && !race.fraCategory.startsWith('B')) {
+        return false;
+      }
+      if (_selectedFilter == 'EOD' && !race.entryOnDay) {
+        return false;
+      }
+      if (_selectedFilter == 'Champs' && race.championship == null) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final haystack =
+            '${race.name} ${race.county} ${race.organisingClub ?? ''} ${race.osGridRef} ${race.championship ?? ''}'
+                .toLowerCase();
+        if (!haystack.contains(q)) return false;
+      }
       return true;
     }).toList();
+
+    list.sort(
+      (a, b) => _showResultsOnly
+          ? b.date.compareTo(a.date)
+          : a.date.compareTo(b.date),
+    );
+    return list;
   }
 
   int get _plannerCount => _allRaces.where((r) => r.isTargetRace).length;
@@ -870,7 +942,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ],
-                        if (FirebaseAuth.instance.currentUser != null) ...[
+                        if (_canEditRace(currentRace)) ...[
                           const SizedBox(height: 8),
                           SizedBox(
                             width: double.infinity,
@@ -894,6 +966,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ],
+
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -1035,7 +1108,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // TAB 0: HIGH-CONTRAST HOME DASHBOARD
   Widget _buildHomeDashboard(double bottomInset) {
-    final featuredRace = _allRaces.isNotEmpty ? _allRaces.first : null;
+    final featuredRace = _nextUpcomingRace;
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -1512,6 +1585,15 @@ class _HomeScreenState extends State<HomeScreen> {
   // TAB 1: FILTERABLE RACES DIRECTORY
   Widget _buildRacesDirectory(double bottomInset) {
     final races = _filteredRaces;
+    final availableCounties = <String>{
+      'All Areas',
+      'Northumberland',
+      'County Durham',
+      'North Yorkshire',
+      'Cumbria',
+      ..._allRaces.map((r) => r.county).where((c) => c.isNotEmpty),
+    }.toList();
+
     return SafeArea(
       bottom: false,
       child: Column(
@@ -1531,42 +1613,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         color: AppColors.peatBrown,
                       ),
                     ),
-                    const Spacer(),
-                    if (_selectedCounty != 'All Areas') ...[
-                      GestureDetector(
-                        onTap: () =>
-                            setState(() => _selectedCounty = 'All Areas'),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.aubergine,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            children: [
-                              Text(
-                                _selectedCounty,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.close_rounded,
-                                color: Colors.white,
-                                size: 14,
-                              ),
-                            ],
-                          ),
-                        ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '(${races.length})',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.peatBrown.withValues(alpha: 0.55),
                       ),
-                      const SizedBox(width: 8),
-                    ],
+                    ),
+                    const Spacer(),
                     GestureDetector(
                       onTap: () =>
                           setState(() => _showResultsOnly = !_showResultsOnly),
@@ -1588,6 +1644,122 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
                           ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        onChanged: (val) => setState(() => _searchQuery = val),
+                        decoration: InputDecoration(
+                          hintText: 'Search race, club, or grid ref...',
+                          hintStyle: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.peatBrown.withValues(alpha: 0.5),
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 19,
+                            color: AppColors.aubergine,
+                          ),
+                          filled: true,
+                          fillColor: Colors.white,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                            horizontal: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: AppColors.peatBrown.withValues(
+                                alpha: 0.16,
+                              ),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide(
+                              color: AppColors.peatBrown.withValues(
+                                alpha: 0.16,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: _selectedCounty != 'All Areas'
+                            ? AppColors.aubergine
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AppColors.peatBrown.withValues(alpha: 0.18),
+                        ),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: availableCounties.contains(_selectedCounty)
+                              ? _selectedCounty
+                              : 'All Areas',
+                          icon: Icon(
+                            Icons.expand_more_rounded,
+                            size: 18,
+                            color: _selectedCounty != 'All Areas'
+                                ? Colors.white
+                                : AppColors.peatBrown,
+                          ),
+                          dropdownColor: Colors.white,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: _selectedCounty != 'All Areas'
+                                ? Colors.white
+                                : AppColors.peatBrown,
+                          ),
+                          selectedItemBuilder: (context) => availableCounties
+                              .map(
+                                (c) => Center(
+                                  child: Text(
+                                    c,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: _selectedCounty != 'All Areas'
+                                          ? Colors.white
+                                          : AppColors.peatBrown,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          items: availableCounties
+                              .map(
+                                (c) => DropdownMenuItem(
+                                  value: c,
+                                  child: Text(
+                                    c,
+                                    style: const TextStyle(
+                                      color: AppColors.peatBrown,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedCounty = val);
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -1657,7 +1829,40 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + 96),
                     itemCount: races.length,
                     itemBuilder: (context, index) {
-                      return _buildRaceCard(races[index]);
+                      final race = races[index];
+                      final monthLabel = DateFormat('MMMM yyyy')
+                          .format(race.date)
+                          .toUpperCase();
+                      final prevMonthLabel = index > 0
+                          ? DateFormat('MMMM yyyy')
+                                .format(races[index - 1].date)
+                                .toUpperCase()
+                          : null;
+                      final showMonthHeader = monthLabel != prevMonthLabel;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (showMonthHeader)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                4,
+                                index == 0 ? 4 : 14,
+                                4,
+                                8,
+                              ),
+                              child: Text(
+                                monthLabel,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.aubergine,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                            ),
+                          _buildRaceCard(race),
+                        ],
+                      );
                     },
                   ),
           ),
