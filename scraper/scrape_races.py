@@ -2,14 +2,23 @@ import hashlib
 import json
 import os
 import re
+import socket
 from datetime import datetime, timezone
 from typing import Set
 
 import firebase_admin
 import requests
+import urllib3.util.connection as urllib3_cn
 from bs4 import BeautifulSoup
 from firebase_admin import credentials, firestore
 from os_grid_converter import grid_ref_to_lat_lon as grid_ref_to_latlon
+
+
+def _allowed_gai_family():
+    return socket.AF_INET
+
+
+urllib3_cn.allowed_gai_family = _allowed_gai_family
 
 # 1. Initialize Firebase Admin SDK (supports local serviceAccountKey.json & GitHub Actions secret)
 KEY_PATH = os.path.join(os.path.dirname(__file__), 'serviceAccountKey.json')
@@ -132,12 +141,15 @@ def scrape_ne_championships(deleted_ids: Set[str]):
 
 
 def scrape_esk_valley(deleted_ids: Set[str]):
-    """Parses live race tables from eskvalleyfellclub.org/races/."""
+    """Parses live race tables from eskvalleyfellclub.org."""
     url = 'https://eskvalleyfellclub.org'
     try:
         resp = requests.get(url, headers=HEADERS, timeout=20)
         resp.raise_for_status()
         soup = BeautifulSoup(resp.text, 'html.parser')
+
+        year_match = re.search(r'\b(202[6-9])\b', soup.get_text(' '))
+        race_year = int(year_match.group(1)) if year_match else 2027
 
         count = 0
         for row in soup.select('table tr'):
@@ -145,16 +157,25 @@ def scrape_esk_valley(deleted_ids: Set[str]):
             if len(cols) < 2:
                 continue
 
+            raw_date = cols[0].strip()
             dt = None
             for fmt in ('%d/%m/%Y', '%d-%m-%Y', '%d %b %Y', '%d %B %Y'):
                 try:
-                    dt = datetime.strptime(cols[0], fmt).replace(hour=10, minute=30)
+                    dt = datetime.strptime(raw_date, fmt).replace(hour=10, minute=30)
                     break
                 except ValueError:
                     continue
 
+            if not dt:
+                for fmt in ('%d-%b %Y', '%d-%B %Y', '%d %b %Y', '%d %B %Y'):
+                    try:
+                        dt = datetime.strptime(f'{raw_date} {race_year}', fmt).replace(hour=10, minute=30)
+                        break
+                    except ValueError:
+                        continue
+
             title = cols[1].strip()
-            if not dt or len(title) < 3:
+            if not dt or len(title) < 3 or title.lower() in ('race', 'event'):
                 continue
 
             row_text = ' '.join(cols)
@@ -164,6 +185,11 @@ def scrape_esk_valley(deleted_ids: Set[str]):
 
             cat_match = re.search(r'\b([ABC][SML])\b', row_text)
             fra_cat = cat_match.group(1) if cat_match else 'BM'
+
+            dist_match = re.search(r'(\d+(?:\.\d+)?)\s*km', row_text, re.IGNORECASE)
+            climb_match = re.search(r'/\s*(\d{2,4})\s*m\b', row_text, re.IGNORECASE)
+            distance_km = float(dist_match.group(1)) if dist_match else 12.0
+            climb_meters = int(climb_match.group(1)) if climb_match else 450
 
             grid_match = re.search(r'\b([A-Z]{2}\s*\d{3}\s*\d{3})\b', row_text)
             grid_ref = grid_match.group(1) if grid_match else ''
@@ -177,8 +203,8 @@ def scrape_esk_valley(deleted_ids: Set[str]):
                 'date': dt.isoformat(),
                 'county': 'North Yorkshire',
                 'fraCategory': fra_cat,
-                'distanceKm': 12.0,
-                'climbMeters': 450,
+                'distanceKm': distance_km,
+                'climbMeters': climb_meters,
                 'osGridRef': grid_ref,
                 'latitude': lat,
                 'longitude': lon,
@@ -194,6 +220,7 @@ def scrape_esk_valley(deleted_ids: Set[str]):
         print(f"Processed {count} Esk Valley Fell Club fixtures.")
     except Exception as exc:
         print(f"Esk Valley scrape notice (non-fatal): {exc}")
+
 
 
 def scrape_sientries_to_staging():
@@ -306,9 +333,20 @@ def scrape_fra_races(deleted_ids: Set[str]):
     """Parses live upcoming races and championship counters from fellrunner.org.uk."""
     endpoints = [
         ('https://fellrunner.org.uk', None),
+        ('https://fellrunner.org.uk', 'North East Champs'),
         ('https://fellrunner.org.uk', 'FRA English'),
         ('https://fellrunner.org.uk', 'FRA British'),
     ]
+    region_defaults = {
+        'northumberland': ('Northumberland', (55.31, -2.05)),
+        'durham': ('County Durham', (54.72, -2.08)),
+        'north york moors': ('North Yorkshire', (54.45, -1.05)),
+        'york. dales': ('North Yorkshire', (54.18, -2.15)),
+        'lake district': ('Cumbria', (54.46, -3.09)),
+        'north pennines': ('Cumbria', (54.68, -2.42)),
+        'peak district': ('Derbyshire', (53.35, -1.80)),
+        'south/west pennines': ('West Yorkshire', (53.75, -2.05)),
+    }
     total_count = 0
 
     for url, champ_tag in endpoints:
@@ -351,36 +389,62 @@ def scrape_fra_races(deleted_ids: Set[str]):
                 if not entry_url.startswith('http'):
                     entry_url = f"https://fellrunner.org.uk{entry_url.lstrip('/')}"
 
-                cat_match = re.search(r'\b([ABC][SML])\b', row_text)
+                cat_match = re.search(r'\b([ABC][SML]|CS|CM|CL|O|Relay)\b', row_text)
                 fra_cat = cat_match.group(1) if cat_match else 'BM'
 
-                dist_match = re.search(r'(\d+(?:\.\d+)?)\s*km', row_text, re.IGNORECASE)
-                climb_match = re.search(r'(\d{3,4})\s*m\b', row_text, re.IGNORECASE)
-                distance_km = float(dist_match.group(1)) if dist_match else 14.0
-                climb_meters = int(climb_match.group(1)) if climb_match else 500
+                county = 'Cumbria' if champ_tag in ('FRA English', 'FRA British') else 'UK'
+                coords = (54.4609, -3.0886)
+                row_lower = row_text.lower()
+                for reg_key, (reg_county, reg_coords) in region_defaults.items():
+                    if reg_key in row_lower:
+                        county = reg_county
+                        coords = reg_coords
+                        break
 
-                grid_match = re.search(r'\b([A-Z]{2}\s*\d{3}\s*\d{3})\b', row_text)
-                grid_ref = grid_match.group(1) if grid_match else ''
-                coords = grid_ref_to_latlon(grid_ref) if grid_ref else None
-                if not coords:
-                    if not champ_tag:
-                        continue
-                    coords = (54.4609, -3.0886)
+                distance_km = 14.0
+                climb_meters = 500
+                grid_ref = ''
+                entry_on_day = 'eod' in row_lower
+
+                # Fetch individual race detail page for exact OS Grid Ref, distance & climb
+                if '/races/' in entry_url and entry_url != url:
+                    try:
+                        detail_resp = requests.get(entry_url, headers=HEADERS, timeout=10)
+                        if detail_resp.ok:
+                            detail_text = ' '.join(
+                                BeautifulSoup(detail_resp.text, 'html.parser').get_text(' ', strip=True).split()
+                            )
+                            g_match = re.search(r'\b([A-Z]{2}\s*\d{3}\s*\d{3})\b', detail_text)
+                            if g_match:
+                                grid_ref = g_match.group(1)
+                                parsed_coords = grid_ref_to_latlon(grid_ref)
+                                if parsed_coords:
+                                    coords = parsed_coords
+                            d_match = re.search(r'(\d+(?:\.\d+)?)\s*km', detail_text, re.IGNORECASE)
+                            c_match = re.search(r'Climb\s*(\d{2,4})\s*m', detail_text, re.IGNORECASE)
+                            if d_match:
+                                distance_km = float(d_match.group(1))
+                            if c_match:
+                                climb_meters = int(c_match.group(1))
+                            if 'entry on day' in detail_text.lower() and 'no entry on day' not in detail_text.lower():
+                                entry_on_day = True
+                    except Exception:
+                        pass
 
                 race_id = make_race_id('fra', title, dt.strftime('%Y-%m-%d'))
                 upsert_live_race({
                     'id': race_id,
                     'name': title,
                     'date': dt.isoformat(),
-                    'county': 'Cumbria' if champ_tag else 'UK',
+                    'county': county,
                     'fraCategory': fra_cat,
                     'distanceKm': distance_km,
                     'climbMeters': climb_meters,
                     'osGridRef': grid_ref,
                     'latitude': coords[0],
                     'longitude': coords[1],
-                    'entryOnDay': 'eod' in row_text.lower(),
-                    'entryMethod': 'Entry on the Day' if 'eod' in row_text.lower() else 'Pre-entry / FRA',
+                    'entryOnDay': entry_on_day,
+                    'entryMethod': 'Entry on the Day' if entry_on_day else 'Pre-entry / FRA',
                     'organisingClub': 'FRA Affiliated Club',
                     'routeMapUrl': entry_url,
                     'entryUrl': entry_url,
@@ -391,6 +455,7 @@ def scrape_fra_races(deleted_ids: Set[str]):
             print(f"FRA scrape notice for {url} (non-fatal): {exc}")
 
     print(f"Processed {total_count} FRA fixtures.")
+
 
 
 if __name__ == '__main__':
