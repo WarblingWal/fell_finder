@@ -1,4 +1,6 @@
-﻿import 'package:flutter_map/flutter_map.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,7 @@ import '../models/race.dart';
 import '../services/database_helper.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_pill.dart';
+import 'organiser_portal_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -18,8 +21,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   List<Race> _allRaces = [];
+  List<SponsorAd> _sponsorAds = SponsorAd.defaultPartners;
   String _selectedFilter = 'All';
   String _selectedCounty = 'All Areas';
+  bool _showResultsOnly = false;
+  int _adIndex = 0;
   int _navIndex = 0; // 0 = Home, 1 = Races, 2 = Map, 3 = Planner & Packs
   int _plannerSubTab = 0; // 0 = Target Calendar, 1 = Offline Packs
   bool _isLoading = true;
@@ -43,6 +49,45 @@ class _HomeScreenState extends State<HomeScreen> {
     final updatedRaces = await DatabaseHelper.instance.getAllRaces();
     if (mounted) {
       setState(() => _allRaces = updatedRaces);
+    }
+
+    try {
+      final adSnap = await FirebaseFirestore.instance
+          .collection('sponsors')
+          .where('approved', isEqualTo: true)
+          .get();
+      if (adSnap.docs.isNotEmpty && mounted) {
+        final liveAds = adSnap.docs.map((d) {
+          final data = d.data();
+          return SponsorAd(
+            id: d.id,
+            tag: (data['tag'] ?? 'LOCAL PARTNER') as String,
+            title: (data['title'] ?? '') as String,
+            subtitle: (data['subtitle'] ?? '') as String,
+            region: (data['region'] ?? 'All') as String,
+            targetUrl:
+                (data['targetUrl'] ?? 'https://fellrunner.org.uk') as String,
+            bannerImageUrl: data['bannerImageUrl'] as String?,
+          );
+        }).toList();
+        setState(
+          () => _sponsorAds = [...liveAds, ...SponsorAd.defaultPartners],
+        );
+      }
+    } catch (_) {
+      // Offline fallback to defaultPartners
+    }
+  }
+
+  Future<void> _openOrganiserPortal({Race? raceToEdit}) async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrganiserPortalScreen(raceToEdit: raceToEdit),
+      ),
+    );
+    if (changed == true) {
+      await _loadRaces();
     }
   }
 
@@ -118,7 +163,21 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   List<Race> get _filteredRaces {
+    final todayStart = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
     return _allRaces.where((race) {
+      final isPast = race.date.isBefore(todayStart);
+      if (_showResultsOnly &&
+          !isPast &&
+          (race.resultsUrl == null || race.resultsUrl!.isEmpty)) {
+        return false;
+      }
+      if (!_showResultsOnly && isPast) {
+        return false;
+      }
       if (_selectedCounty != 'All Areas' && race.county != _selectedCounty) {
         return false;
       }
@@ -535,6 +594,166 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
+                        if (currentRace.extraNotes != null &&
+                            currentRace.extraNotes!.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.peatBrown.withValues(
+                                  alpha: 0.12,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Organiser Notes',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                    color: AppColors.aubergine,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  currentRace.extraNotes!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.peatBrown,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (currentRace.prizes != null &&
+                            currentRace.prizes!.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.catB.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.catB.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.emoji_events_rounded,
+                                  size: 18,
+                                  color: AppColors.catB,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Prizes',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12.5,
+                                          color: AppColors.peatBrown,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        currentRace.prizes!,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.peatBrown,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if ((currentRace.resultsUrl != null &&
+                                currentRace.resultsUrl!.isNotEmpty) ||
+                            (currentRace.winnersSummary != null &&
+                                currentRace.winnersSummary!.isNotEmpty)) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.brackenGreen.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.brackenGreen.withValues(
+                                  alpha: 0.35,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'OFFICIAL RACE RESULTS',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                    color: AppColors.brackenGreen,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                                if (currentRace.winnersSummary != null &&
+                                    currentRace.winnersSummary!.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    currentRace.winnersSummary!,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: AppColors.peatBrown,
+                                    ),
+                                  ),
+                                ],
+                                if (currentRace.resultsUrl != null &&
+                                    currentRace.resultsUrl!.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.brackenGreen,
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed: () =>
+                                          _openUrl(currentRace.resultsUrl!),
+                                      icon: const Icon(
+                                        Icons.leaderboard_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'View Full Results',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 14),
                         Row(
                           children: [
@@ -623,6 +842,58 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ],
                         ),
+                        if (currentRace.flyerUrl != null &&
+                            currentRace.flyerUrl!.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.aubergine,
+                                side: const BorderSide(
+                                  color: AppColors.aubergine,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              onPressed: () => _openUrl(currentRace.flyerUrl!),
+                              icon: const Icon(
+                                Icons.campaign_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'View Race Flyer / Poster',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (FirebaseAuth.instance.currentUser != null) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.peatBrown,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              onPressed: () {
+                                Navigator.pop(context);
+                                _openOrganiserPortal(raceToEdit: currentRace);
+                              },
+                              icon: const Icon(Icons.edit_rounded, size: 17),
+                              label: const Text(
+                                'Edit Race Details / Results',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -810,7 +1081,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const Spacer(),
               GestureDetector(
-                onTap: () => setState(() => _navIndex = 2),
+                onTap: () => _openOrganiserPortal(),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -820,19 +1091,19 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: AppColors.peatBrown.withValues(alpha: 0.16),
+                      color: AppColors.aubergine.withValues(alpha: 0.25),
                     ),
                   ),
                   child: const Row(
                     children: [
                       Icon(
-                        Icons.map_outlined,
+                        Icons.add_circle_outline_rounded,
                         size: 16,
                         color: AppColors.aubergine,
                       ),
                       SizedBox(width: 5),
                       Text(
-                        'Map',
+                        'Organiser',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 12.5,
@@ -1130,66 +1401,108 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 22),
-          // Local Partner Spotlight Card (Monetisation Slot Preview)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.brackenGreen.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: AppColors.brackenGreen.withValues(alpha: 0.30),
-                width: 1.3,
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
+          // Rotating Regional Partner Spotlight Card
+          Builder(
+            builder: (context) {
+              final ad = _sponsorAds[_adIndex % _sponsorAds.length];
+              return GestureDetector(
+                onTap: () => _openUrl(ad.targetUrl),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.brackenGreen,
-                    borderRadius: BorderRadius.circular(14),
+                    color: ad.accentColor.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: ad.accentColor.withValues(alpha: 0.32),
+                      width: 1.3,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.storefront_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'NORTH EAST LOCAL PARTNER',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.brackenGreen,
-                          letterSpacing: 0.6,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: ad.accentColor,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.storefront_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  ad.tag,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: ad.accentColor,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  ad.title,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.peatBrown,
+                                  ),
+                                ),
+                                Text(
+                                  ad.subtitle,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.peatBrown.withValues(
+                                      alpha: 0.72,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Next Partner',
+                            onPressed: () =>
+                                setState(() => _adIndex = _adIndex + 1),
+                            icon: Icon(
+                              Icons.refresh_rounded,
+                              size: 18,
+                              color: ad.accentColor,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Support Grassroots Fell Running',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.peatBrown,
-                        ),
-                      ),
-                      Text(
-                        '100% free for runners • Powered by local shops & physios',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.peatBrown.withValues(alpha: 0.72),
-                        ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          GestureDetector(
+                            onTap: () => _openOrganiserPortal(),
+                            child: Text(
+                              'Sponsor this space →',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: ad.accentColor,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
@@ -1210,16 +1523,16 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Row(
                   children: [
-                    const Text(
-                      'Race Calendar',
-                      style: TextStyle(
+                    Text(
+                      _showResultsOnly ? 'Race Results' : 'Race Calendar',
+                      style: const TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
                         color: AppColors.peatBrown,
                       ),
                     ),
                     const Spacer(),
-                    if (_selectedCounty != 'All Areas')
+                    if (_selectedCounty != 'All Areas') ...[
                       GestureDetector(
                         onTap: () =>
                             setState(() => _selectedCounty = 'All Areas'),
@@ -1251,15 +1564,33 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
-                      )
-                    else
-                      Text(
-                        '${races.length} fixtures',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.peatBrown.withValues(alpha: 0.65),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    GestureDetector(
+                      onTap: () =>
+                          setState(() => _showResultsOnly = !_showResultsOnly),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _showResultsOnly
+                              ? AppColors.brackenGreen
+                              : AppColors.peatBrown,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _showResultsOnly ? 'Upcoming' : 'Results',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),

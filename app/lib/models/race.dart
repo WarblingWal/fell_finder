@@ -55,12 +55,74 @@ class ChampionshipInfo {
   ];
 }
 
+class SponsorAd {
+  final String id;
+  final String tag;
+  final String title;
+  final String subtitle;
+  final String
+  region; // e.g., 'North East', 'Cumbria', 'North Yorkshire', 'All'
+  final String targetUrl;
+  final String? bannerImageUrl;
+  final Color accentColor;
+
+  const SponsorAd({
+    required this.id,
+    required this.tag,
+    required this.title,
+    required this.subtitle,
+    required this.region,
+    required this.targetUrl,
+    this.bannerImageUrl,
+    this.accentColor = AppColors.brackenGreen,
+  });
+
+  static const List<SponsorAd> defaultPartners = [
+    SponsorAd(
+      id: 'northern-runner-ne',
+      tag: 'NORTH EAST PARTNER • NEWCASTLE',
+      title: 'Northern Runner — Fell & Trail Specialists',
+      subtitle:
+          'Mudclaw, X-Talon & mandatory FRA kit in stock • Osborne Rd, NE2',
+      region: 'North East',
+      targetUrl: 'https://northernrunner.com',
+      accentColor: AppColors.brackenGreen,
+    ),
+    SponsorAd(
+      id: 'crook-inov8-ne',
+      tag: 'NE CHAMPS VETS SPONSOR • DURHAM',
+      title: 'Crook Inov8 Outlet — Fell Shoes & Gear',
+      subtitle: 'Proud sponsor of North East Fell Running Veterans medals',
+      region: 'North East',
+      targetUrl: 'https://northeastfellrunningchampionships.uk',
+      accentColor: AppColors.aubergine,
+    ),
+    SponsorAd(
+      id: 'pete-bland-lakes',
+      tag: 'LAKE DISTRICT PARTNER • KENDAL',
+      title: 'Pete Bland Sports — Race Van & Store',
+      subtitle: 'Supporting UK fell runners on the fells & at classic races',
+      region: 'Cumbria',
+      targetUrl: 'https://peteblandsports.co.uk',
+      accentColor: AppColors.peatBrown,
+    ),
+    SponsorAd(
+      id: 'moors-physio-ny',
+      tag: 'NORTH YORK MOORS • PHYSIOTHERAPY',
+      title: 'Cleveland & Esk Valley Sports Physio',
+      subtitle: 'Trail & fell injury rehab, gait analysis & race-day taping',
+      region: 'North Yorkshire',
+      targetUrl: 'https://eskvalleyfellclub.org',
+      accentColor: AppColors.catB,
+    ),
+  ];
+}
+
 class Race {
   final String id;
   final String name;
   final DateTime date;
-  final String
-  county; // e.g., Northumberland, Cumbria, County Durham, North Yorkshire
+  final String county;
   final String fraCategory; // AS, AM, AL, BS, BM, BL, or Trail
   final double distanceKm;
   final int climbMeters;
@@ -69,7 +131,7 @@ class Race {
   final double longitude;
   final bool entryOnDay;
   final String entryUrl;
-  final String? championship; // e.g., 'North East Champs', 'Esk Valley Series'
+  final String? championship;
   final bool isSavedOffline;
   final bool isTargetRace;
 
@@ -80,6 +142,14 @@ class Race {
   final String? maleRecord;
   final String? femaleRecord;
   final String? routeMapUrl;
+
+  // v5 Organiser Portal & Results Fields
+  final String? flyerUrl;
+  final String? extraNotes;
+  final String? prizes;
+  final String? resultsUrl;
+  final String? winnersSummary;
+  final String? createdBy;
 
   const Race({
     required this.id,
@@ -103,6 +173,12 @@ class Race {
     this.maleRecord,
     this.femaleRecord,
     this.routeMapUrl,
+    this.flyerUrl,
+    this.extraNotes,
+    this.prizes,
+    this.resultsUrl,
+    this.winnersSummary,
+    this.createdBy,
   });
 
   /// Returns the FRA category pin colour
@@ -136,6 +212,12 @@ class Race {
       'maleRecord': maleRecord,
       'femaleRecord': femaleRecord,
       'routeMapUrl': routeMapUrl,
+      'flyerUrl': flyerUrl,
+      'extraNotes': extraNotes,
+      'prizes': prizes,
+      'resultsUrl': resultsUrl,
+      'winnersSummary': winnersSummary,
+      'createdBy': createdBy,
     };
   }
 
@@ -166,6 +248,12 @@ class Race {
       maleRecord: map['maleRecord'] as String?,
       femaleRecord: map['femaleRecord'] as String?,
       routeMapUrl: map['routeMapUrl'] as String?,
+      flyerUrl: map['flyerUrl'] as String?,
+      extraNotes: map['extraNotes'] as String?,
+      prizes: map['prizes'] as String?,
+      resultsUrl: map['resultsUrl'] as String?,
+      winnersSummary: map['winnersSummary'] as String?,
+      createdBy: map['createdBy'] as String?,
     );
   }
 
@@ -178,6 +266,12 @@ class Race {
     String? maleRecord,
     String? femaleRecord,
     String? routeMapUrl,
+    String? flyerUrl,
+    String? extraNotes,
+    String? prizes,
+    String? resultsUrl,
+    String? winnersSummary,
+    String? createdBy,
   }) {
     return Race(
       id: id,
@@ -201,6 +295,12 @@ class Race {
       maleRecord: maleRecord ?? this.maleRecord,
       femaleRecord: femaleRecord ?? this.femaleRecord,
       routeMapUrl: routeMapUrl ?? this.routeMapUrl,
+      flyerUrl: flyerUrl ?? this.flyerUrl,
+      extraNotes: extraNotes ?? this.extraNotes,
+      prizes: prizes ?? this.prizes,
+      resultsUrl: resultsUrl ?? this.resultsUrl,
+      winnersSummary: winnersSummary ?? this.winnersSummary,
+      createdBy: createdBy ?? this.createdBy,
     );
   }
 

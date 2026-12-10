@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -48,6 +48,12 @@ class DatabaseHelper {
         maleRecord TEXT,
         femaleRecord TEXT,
         routeMapUrl TEXT,
+        flyerUrl TEXT,
+        extraNotes TEXT,
+        prizes TEXT,
+        resultsUrl TEXT,
+        winnersSummary TEXT,
+        createdBy TEXT,
         entryUrl TEXT NOT NULL,
         championship TEXT,
         isSavedOffline INTEGER NOT NULL DEFAULT 0,
@@ -88,6 +94,14 @@ class DatabaseHelper {
       for (final id in legacySampleIds) {
         await db.delete('races', where: 'id = ?', whereArgs: [id]);
       }
+    }
+    if (oldVersion < 5) {
+      await db.execute('ALTER TABLE races ADD COLUMN flyerUrl TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN extraNotes TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN prizes TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN resultsUrl TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN winnersSummary TEXT');
+      await db.execute('ALTER TABLE races ADD COLUMN createdBy TEXT');
     }
   }
 
@@ -147,6 +161,12 @@ class DatabaseHelper {
           maleRecord: data['maleRecord'] as String?,
           femaleRecord: data['femaleRecord'] as String?,
           routeMapUrl: data['routeMapUrl'] as String?,
+          flyerUrl: data['flyerUrl'] as String?,
+          extraNotes: data['extraNotes'] as String?,
+          prizes: data['prizes'] as String?,
+          resultsUrl: data['resultsUrl'] as String?,
+          winnersSummary: data['winnersSummary'] as String?,
+          createdBy: data['createdBy'] as String?,
           entryUrl: (data['entryUrl'] ?? '') as String,
           championship: data['championship'] as String?,
           isSavedOffline: savedIds.contains(doc.id),
